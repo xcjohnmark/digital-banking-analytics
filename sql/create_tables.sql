@@ -1,3 +1,6 @@
+-- Start from empty tables so the data can be regenerated and reloaded
+DROP TABLE IF EXISTS sessions, events, transactions, accounts, users;
+
 CREATE TABLE users (
     user_id UUID PRIMARY KEY,
     signup_date TIMESTAMP WITH TIME ZONE NOT NULL,

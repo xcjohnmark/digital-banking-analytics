@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 import psycopg2
 from dotenv import load_dotenv
@@ -15,46 +16,32 @@ missing = [name for name in ("DB_NAME", "DB_USER", "DB_PASSWORD", "DB_HOST", "DB
 if missing:
     raise SystemExit(f"Missing in .env: {', '.join(missing)}. Copy .env.example to .env and fill it in.")
 
+# Paths are relative to the project folder, so the script works from any directory
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+SCHEMA_FILE = PROJECT_DIR / "sql" / "create_tables.sql"
+DATA_DIR = PROJECT_DIR / "data"
+
+# Parent tables first, so the foreign keys resolve while loading
+TABLES = ["users", "accounts", "transactions", "events", "sessions"]
+
+missing_csvs = [f"data/{table}.csv" for table in TABLES if not (DATA_DIR / f"{table}.csv").exists()]
+if missing_csvs:
+    raise SystemExit(f"Missing {', '.join(missing_csvs)}. Run scripts/generate_data.py first.")
+
 try:
-    connection = psycopg2.connect(
-        dbname = DATABASE,
-        user = USER,
-        password = PASSWORD,
-        host = HOST,
-        port = PORT
-    )
-    print("Database connection Successful!")
+    connection = psycopg2.connect(dbname=DATABASE, user=USER, password=PASSWORD, host=HOST, port=PORT)
+except psycopg2.OperationalError as error:
+    raise SystemExit(f"Could not connect to the database: {error}")
 
-    cursor = connection.cursor()
-    sql_file_createtables = "sql/create_tables.sql"
-    with open(sql_file_createtables, "r") as file:
-        sql_script = file.read()
+try:
+    # Everything runs in one transaction: if any step fails, the database is left as it was
+    with connection, connection.cursor() as cursor:
+        cursor.execute(SCHEMA_FILE.read_text(encoding="utf-8"))
+        print("Recreated tables")
 
-    cursor.execute(sql_script)
-
-    connection.commit()
-    print("SQL Script executed and committed successfully!")
-
-    list_of_mappings = [
-        ("data/users.csv", "users"),
-        ("data/accounts.csv", "accounts"),
-        ("data/transactions.csv", "transactions"),
-        ("data/events.csv", "events"),
-        ("data/sessions.csv", "sessions")
-    ]
-
-    for csv_path, table_name in list_of_mappings:
-        with open(csv_path, "r") as file:
-            copy_query = f"COPY {table_name} FROM STDIN WITH CSV HEADER"
-            cursor.copy_expert(copy_query, file)
-            print(f"Data successfully loaded into {table_name}!")
-    connection.commit()
-    
-
-
-    cursor.close()
+        for table in TABLES:
+            with open(DATA_DIR / f"{table}.csv", encoding="utf-8") as file:
+                cursor.copy_expert(f"COPY {table} FROM STDIN WITH CSV HEADER", file)
+            print(f"Loaded {cursor.rowcount:,} rows into {table}")
+finally:
     connection.close()
-    print("Connection closed cleanly")
-
-except Exception as error:
-    print(f"Error: Unable to connect to the database. Reason: {error}")
