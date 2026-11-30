@@ -27,7 +27,6 @@ events_list = []
 sessions_list = []
 
 # Support lists for generating realistic data
-countries = ["Nigeria", "Ghana", "Kenya"]
 referrals = ["Google Ads", "Facebook Ads", "Instagram", "Friend Referral", "Organic", "Influencer"]
 devices = [
     ("iOS", "iPhone 13"), ("iOS", "iPhone 14"), ("iOS", "iPhone 15"),
@@ -47,7 +46,7 @@ for i in range(NUM_USERS):
                                          hours=random.randint(0, 23), 
                                          minutes=random.randint(0, 59))
     
-    country = random.choice(countries)
+    country = "Nigeria"  # onboarding uses BVN, which only exists in Nigeria
     referral = random.choice(referrals)
     os_name, device = random.choice(devices)
     
