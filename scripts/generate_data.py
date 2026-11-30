@@ -138,7 +138,8 @@ for i in range(NUM_USERS):
                     # Transaction status and fees
                     # Card and Transfer might fail occasionally
                     tx_status = "Failed" if (tx_type in ["Card payment", "Transfer"] and random.random() < 0.05) else "Successful"
-                    fee = round(tx_amount * 0.015, 2) if tx_type in ["Transfer", "Bill payment"] else 0.00
+                    charges_fee = tx_type in ["Transfer", "Bill payment"] and tx_status == "Successful"
+                    fee = round(tx_amount * 0.015, 2) if charges_fee else 0.00
                     
                     transactions_list.append({
                         "transaction_id": str(uuid.uuid4()),
