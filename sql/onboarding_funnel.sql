@@ -5,13 +5,33 @@ SELECT
 	ROUND((SELECT COUNT(DISTINCT(account_id))
 FROM accounts)::NUMERIC / (SELECT COUNT(DISTINCT(user_id)) FROM users) * 100, 2) AS conversion_rate_percentage;
 
--- Onboarding Funnel Stage counts
+-- Onboarding funnel: users at each stage and drop-off from the stage before
+WITH stages (stage_order, event_name) AS (
+	VALUES
+		(1, 'App Opened'),
+		(2, 'Sign Up Started'),
+		(3, 'Email Verified'),
+		(4, 'BVN Submitted'),
+		(5, 'BVN Verified'),
+		(6, 'KYC Completed'),
+		(7, 'Account Created')
+),
+stage_counts AS (
+	SELECT
+		s.stage_order,
+		s.event_name,
+		COUNT(DISTINCT e.user_id) AS users
+	FROM stages AS s
+	LEFT JOIN events AS e
+	ON e.event_name = s.event_name
+	GROUP BY s.stage_order, s.event_name
+)
+
 SELECT
-	COUNT(DISTINCT CASE WHEN event_name = 'App Opened' THEN user_id END) AS open_stage,
-	COUNT(DISTINCT CASE WHEN event_name = 'Sign Up Started' THEN user_id END) AS signup_stage,
-	COUNT(DISTINCT CASE WHEN event_name = 'Email Verified' THEN user_id END) AS email_verified_stage,
-	COUNT(DISTINCT CASE WHEN event_name = 'BVN Submitted' THEN user_id END) AS bvn_submitted_stage,
-	COUNT(DISTINCT CASE WHEN event_name = 'BVN Verified' THEN user_id END) AS bvn_verified_stage,
-	COUNT(DISTINCT CASE WHEN event_name = 'KYC Completed' THEN user_id END) AS kyc_complete_stage,
-	COUNT(DISTINCT CASE WHEN event_name = 'Account Created' THEN user_id END) AS account_created_stage
-FROM events;
+	event_name AS stage,
+	users,
+	LAG(users) OVER (ORDER BY stage_order) AS previous_stage_users,
+	ROUND((1 - users::NUMERIC / LAG(users) OVER (ORDER BY stage_order)) * 100, 2) AS dropoff_pct,
+	ROUND(users::NUMERIC / FIRST_VALUE(users) OVER (ORDER BY stage_order) * 100, 2) AS pct_of_first_stage
+FROM stage_counts
+ORDER BY stage_order;
