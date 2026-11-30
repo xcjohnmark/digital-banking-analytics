@@ -1,11 +1,19 @@
-import psycopg2
 import os
 
-DATABASE = "digital_banking_analytics"
-USER = "postgres"
-PASSWORD = os.getenv('DB_PASSWORD')
-HOST = "127.0.0.1"
-PORT = 5432
+import psycopg2
+from dotenv import load_dotenv
+
+load_dotenv()
+
+DATABASE = os.getenv("DB_NAME")
+USER = os.getenv("DB_USER")
+PASSWORD = os.getenv("DB_PASSWORD")
+HOST = os.getenv("DB_HOST")
+PORT = os.getenv("DB_PORT")
+
+missing = [name for name in ("DB_NAME", "DB_USER", "DB_PASSWORD", "DB_HOST", "DB_PORT") if not os.getenv(name)]
+if missing:
+    raise SystemExit(f"Missing in .env: {', '.join(missing)}. Copy .env.example to .env and fill it in.")
 
 try:
     connection = psycopg2.connect(
