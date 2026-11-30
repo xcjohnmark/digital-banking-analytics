@@ -1,21 +1,29 @@
-WITH user_activity AS (
+-- Monthly cohort retention.
+-- A user's cohort is the month of their first session, so every active user is in
+-- exactly one cohort and is counted in month 0. Retention for month N is the share
+-- of that cohort with at least one session N months later.
+WITH first_sessions AS (
 	SELECT
-		users.user_id,
-		DATE_TRUNC('month', users.signup_date) AS cohort_month,
-		DATE_TRUNC('month', sessions.login_time) AS active_month,
-		(EXTRACT(YEAR FROM sessions.login_time) - EXTRACT(YEAR FROM users.signup_date))
-		* 12 + 
-		(EXTRACT(MONTH FROM sessions.login_time) - EXTRACT(MONTH FROM users.signup_date)) AS month_number
-	FROM users
-	JOIN sessions
-	ON users.user_id = sessions.user_id
+		user_id,
+		DATE_TRUNC('month', MIN(login_time))::DATE AS cohort_month
+	FROM sessions
+	GROUP BY user_id
+),
+user_activity AS (
+	SELECT DISTINCT
+		f.user_id,
+		f.cohort_month,
+		(EXTRACT(YEAR FROM s.login_time) - EXTRACT(YEAR FROM f.cohort_month)) * 12 +
+		(EXTRACT(MONTH FROM s.login_time) - EXTRACT(MONTH FROM f.cohort_month)) AS month_number
+	FROM first_sessions AS f
+	JOIN sessions AS s
+	ON s.user_id = f.user_id
 ),
 cohort_sizes AS (
 	SELECT
 		cohort_month,
-		COUNT(DISTINCT user_id) AS total_cohort_size
-	FROM user_activity
-	WHERE month_number = 0
+		COUNT(*) AS total_cohort_size
+	FROM first_sessions
 	GROUP BY cohort_month
 ),
 active_users_by_period AS (
@@ -31,7 +39,7 @@ SELECT
 	a.cohort_month,
 	c.total_cohort_size,
 	a.month_number,
-	active_users,
+	a.active_users,
 	ROUND(a.active_users::NUMERIC / c.total_cohort_size * 100, 2) AS retention_rate
 FROM active_users_by_period AS a
 JOIN cohort_sizes AS c
