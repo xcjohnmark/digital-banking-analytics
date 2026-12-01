@@ -1,22 +1,15 @@
-# Virtual Environment
+# Virtual environment
 venv/
 
-# Python Cache
+# Python cache
 __pycache__/
 *.pyc
 
-# Jupyter Notebook Checkpoints
+# Jupyter checkpoints
 .ipynb_checkpoints/
 
-# Database connection password files (optional, for safety)
+# Local database settings (copy .env.example to .env)
 *.env
 
-# Exclude raw database CSV files
+# Generated data (recreate with scripts/generate_data.py)
 data/*.csv
-
-# Exclude local project documentation
-project/roadmap.md
-project/project-details.md
-
-docs/
-.agents/
