@@ -60,10 +60,19 @@ ORDER BY stage_order;
 
 [`sql/user_engagement.sql`](sql/user_engagement.sql)
 
-Averaged over the six months there are 121.8 daily, 618.6 weekly and 956.7 monthly active users, so average DAU is 12.73% of average MAU.
+On average there are 121.8 daily and 659.8 weekly active users. The weekly average counts only the 25 full Monday-to-Sunday weeks, since the data starts on a Thursday and ends on a Monday.
+
+| Month | MAU | Average DAU | DAU / MAU |
+|---|---:|---:|---:|
+| January | 368 | 32.3 | 8.78% |
+| February | 642 | 78.8 | 12.28% |
+| March | 907 | 111.8 | 12.33% |
+| April | 1,118 | 144.7 | 12.95% |
+| May | 1,309 | 172.4 | 13.17% |
+| June | 1,396 | 191.6 | 13.72% |
 
 - Monthly active users rise from 368 in January to 1,396 in June. This is not acquisition growth: sign-ups are steady at 747 to 872 a month. The simulation starts on 1 January with no existing users, so the active base builds up as each month's sign-ups are added.
-- Because the user base more than triples over the period, a six-month average mixes very different months. The 12.73% is a rough figure; DAU/MAU per month would be more useful.
+- January's DAU/MAU is low because its users join throughout the month, so few are active on any given day. From February it stays between 12% and 14%, which follows from the generator spacing each user's sessions 1 to 10 days apart.
 
 ### 3. Transactions
 
@@ -161,4 +170,4 @@ Needs Python 3 and PostgreSQL (tested with Python 3.14 and PostgreSQL 18).
 ## Limitations
 
 - The data is synthetic, so the results show that the SQL measures the generator's settings correctly, not how real users behave.
-- Engagement figures are six-month averages over a user base that is still building up.
+- The simulation starts with no users on 1 January, so early months, January especially, aren't comparable with later ones.
