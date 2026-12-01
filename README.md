@@ -14,7 +14,7 @@ Product analytics for a simulated Nigerian digital bank: how many sign-ups finis
 
 ## Data
 
-Five tables covering January to June 2026, loaded into PostgreSQL ([schema](sql/create_tables.sql)):
+Five tables covering January to June 2026, loaded into PostgreSQL ([schema](sql/create_tables.sql)). All times are Lagos local time.
 
 | Table | Rows | Contents |
 |---|---:|---|
@@ -164,4 +164,3 @@ Needs Python 3 and PostgreSQL (tested with Python 3.14 and PostgreSQL 18).
 - The data is synthetic, so the results show that the SQL measures the generator's settings correctly, not how real users behave.
 - Two funnel stages always show 0% drop-off (see the funnel section).
 - Engagement figures are six-month averages over a user base that is still building up.
-- Timestamps are stored with a time zone and read in the database's time zone (Africa/Lagos here), so month boundaries depend on that setting.
