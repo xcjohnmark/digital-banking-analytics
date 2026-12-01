@@ -5,16 +5,17 @@ SELECT
 	ROUND((SELECT COUNT(DISTINCT(account_id))
 FROM accounts)::NUMERIC / (SELECT COUNT(DISTINCT(user_id)) FROM users) * 100, 2) AS conversion_rate_percentage;
 
--- Onboarding funnel: users at each stage and drop-off from the stage before
+-- Onboarding funnel: users at each stage and drop-off from the stage before.
+-- App Opened is logged on every session, not just during onboarding, so the
+-- funnel starts at Sign Up Started.
 WITH stages (stage_order, event_name) AS (
 	VALUES
-		(1, 'App Opened'),
-		(2, 'Sign Up Started'),
-		(3, 'Email Verified'),
-		(4, 'BVN Submitted'),
-		(5, 'BVN Verified'),
-		(6, 'KYC Completed'),
-		(7, 'Account Created')
+		(1, 'Sign Up Started'),
+		(2, 'Email Verified'),
+		(3, 'BVN Submitted'),
+		(4, 'BVN Verified'),
+		(5, 'KYC Completed'),
+		(6, 'Account Created')
 ),
 stage_counts AS (
 	SELECT

@@ -75,20 +75,22 @@ for i in range(NUM_USERS):
     
     # Onboarding drop-off probabilities
     completed_email = random.random() < 0.90  # 90% verify email
-    completed_bvn = completed_email and (random.random() < 0.75)  # 75% submit BVN
-    completed_kyc = completed_bvn and (random.random() < 0.80)  # 80% pass KYC
+    submitted_bvn = completed_email and (random.random() < 0.75)  # 75% submit BVN
+    verified_bvn = submitted_bvn and (random.random() < 0.92)  # 92% of BVNs match the user's details
+    completed_kyc = verified_bvn and (random.random() < 0.80)  # 80% pass KYC
     account_created = completed_kyc and (random.random() < 0.95)  # 95% create account
-    
+
     if completed_email:
         current_time += timedelta(minutes=random.randint(1, 5))
         events_list.append({"event_id": new_id(), "user_id": user_id, "event_time": current_time, "event_name": "Email Verified"})
-        
-    if completed_bvn:
+
+    if submitted_bvn:
         current_time += timedelta(minutes=random.randint(2, 10))
         events_list.append({"event_id": new_id(), "user_id": user_id, "event_time": current_time, "event_name": "BVN Submitted"})
         current_time += timedelta(seconds=random.randint(10, 60))
-        events_list.append({"event_id": new_id(), "user_id": user_id, "event_time": current_time, "event_name": "BVN Verified"})
-        
+        if verified_bvn:
+            events_list.append({"event_id": new_id(), "user_id": user_id, "event_time": current_time, "event_name": "BVN Verified"})
+
     if completed_kyc:
         # KYC verification might take a few hours or days
         current_time += timedelta(hours=random.randint(1, 48))
