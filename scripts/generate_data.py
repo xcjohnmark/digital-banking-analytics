@@ -2,15 +2,11 @@ import os
 import random
 import uuid
 from datetime import datetime, timedelta
-import numpy as np
-import pandas as pd
-from faker import Faker
 
-# 1. Initialize Faker and set seeds for reproducibility
-fake = Faker()
-Faker.seed(42)
+import pandas as pd
+
+# 1. Set the seed for reproducibility
 random.seed(42)
-np.random.seed(42)
 
 # Configuration settings
 NUM_USERS = 5000  # Number of users to simulate

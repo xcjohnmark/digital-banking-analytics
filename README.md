@@ -136,7 +136,7 @@ Needs Python 3 and PostgreSQL (tested with Python 3.14 and PostgreSQL 18).
    python scripts/db_setup.py
    ```
 
-   `db_setup.py` drops and recreates the five tables each run, so it can be rerun after regenerating the data. The generator uses fixed seeds, so it reproduces the numbers above.
+   `db_setup.py` drops and recreates the five tables each run, so it can be rerun after regenerating the data. The generator uses a fixed random seed, so it reproduces the numbers above.
 5. Run the queries in `sql/` with pgAdmin or `psql`, and open the notebook in Jupyter.
 
 ## Project structure
