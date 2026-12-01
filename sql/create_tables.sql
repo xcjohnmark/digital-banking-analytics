@@ -38,7 +38,7 @@ CREATE TABLE transactions (
     transaction_type VARCHAR(50) NOT NULL,
     status VARCHAR(20) NOT NULL,
     fee DECIMAL(10, 2) NOT NULL DEFAULT 0.00 CHECK (fee >= 0),
-    CONSTRAINT chk_tx_type CHECK (transaction_type IN ('Transfer', 'Airtime', 'Bill payment', 'Card payment', 'Savings', 'Deposit')),
+    CONSTRAINT chk_tx_type CHECK (transaction_type IN ('Transfer', 'Airtime', 'Bill Payment', 'Card Payment', 'Savings', 'Deposit')),
     CONSTRAINT chk_tx_status CHECK (status IN ('Successful', 'Failed'))
 );
 

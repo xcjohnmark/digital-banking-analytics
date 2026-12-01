@@ -39,7 +39,7 @@ devices = [
     ("Android", "Redmi Note 12"), ("Android", "Tecno Camon 20"), ("Android", "Infinix Hot 30")
 ]
 merchants = ["Netflix", "Spotify", "Uber", "Jumia", "Bolt", "DSTV", "MTN", "Airtel", "Starlink", "Shoprite"]
-transaction_types = ["Transfer", "Airtime", "Bill payment", "Card payment", "Savings", "Deposit"]
+transaction_types = ["Transfer", "Airtime", "Bill Payment", "Card Payment", "Savings", "Deposit"]
 
 # 2. Loop to simulate each user
 for i in range(NUM_USERS):
@@ -141,8 +141,8 @@ for i in range(NUM_USERS):
                     
                     # Transaction status and fees
                     # Card and Transfer might fail occasionally
-                    tx_status = "Failed" if (tx_type in ["Card payment", "Transfer"] and random.random() < 0.05) else "Successful"
-                    charges_fee = tx_type in ["Transfer", "Bill payment"] and tx_status == "Successful"
+                    tx_status = "Failed" if (tx_type in ["Card Payment", "Transfer"] and random.random() < 0.05) else "Successful"
+                    charges_fee = tx_type in ["Transfer", "Bill Payment"] and tx_status == "Successful"
                     fee = round(tx_amount * 0.015, 2) if charges_fee else 0.00
                     
                     transactions_list.append({
@@ -150,7 +150,7 @@ for i in range(NUM_USERS):
                         "user_id": user_id,
                         "transaction_time": session_time + timedelta(seconds=random.randint(10, 120)),
                         "amount": tx_amount,
-                        "merchant": random.choice(merchants) if tx_type in ["Card payment", "Bill payment"] else "Self/Peer",
+                        "merchant": random.choice(merchants) if tx_type in ["Card Payment", "Bill Payment"] else "Self/Peer",
                         "transaction_type": tx_type,
                         "status": tx_status,
                         "fee": fee
