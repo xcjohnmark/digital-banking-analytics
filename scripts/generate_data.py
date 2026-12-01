@@ -51,7 +51,7 @@ for i in range(NUM_USERS):
         "user_id": user_id,
         "signup_date": signup_date,
         "country": country,
-        "device_type": device,
+        "device_model": device,
         "os": os_name,
         "referral_source": referral
     })
@@ -60,9 +60,9 @@ for i in range(NUM_USERS):
     current_time = signup_date
     
     # Every user opens app and starts sign up
-    events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "timestamp": current_time, "event_name": "App Opened"})
+    events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "event_time": current_time, "event_name": "App Opened"})
     current_time += timedelta(minutes=random.randint(1, 3))
-    events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "timestamp": current_time, "event_name": "Sign Up Started"})
+    events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "event_time": current_time, "event_name": "Sign Up Started"})
     
     # Onboarding drop-off probabilities
     completed_email = random.random() < 0.90  # 90% verify email
@@ -72,22 +72,22 @@ for i in range(NUM_USERS):
     
     if completed_email:
         current_time += timedelta(minutes=random.randint(1, 5))
-        events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "timestamp": current_time, "event_name": "Email Verified"})
+        events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "event_time": current_time, "event_name": "Email Verified"})
         
     if completed_bvn:
         current_time += timedelta(minutes=random.randint(2, 10))
-        events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "timestamp": current_time, "event_name": "BVN Submitted"})
+        events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "event_time": current_time, "event_name": "BVN Submitted"})
         current_time += timedelta(seconds=random.randint(10, 60))
-        events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "timestamp": current_time, "event_name": "BVN Verified"})
+        events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "event_time": current_time, "event_name": "BVN Verified"})
         
     if completed_kyc:
         # KYC verification might take a few hours or days
         current_time += timedelta(hours=random.randint(1, 48))
-        events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "timestamp": current_time, "event_name": "KYC Completed"})
+        events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "event_time": current_time, "event_name": "KYC Completed"})
         
     if account_created:
         current_time += timedelta(minutes=random.randint(1, 15))
-        events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "timestamp": current_time, "event_name": "Account Created"})
+        events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "event_time": current_time, "event_name": "Account Created"})
         
         # Create an account record
         account_id = str(uuid.uuid4())
@@ -123,7 +123,7 @@ for i in range(NUM_USERS):
                 })
                 
                 # App Opened event during session
-                events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "timestamp": session_time, "event_name": "App Opened"})
+                events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "event_time": session_time, "event_name": "App Opened"})
                 
                 # Decides to do a transaction (30% probability during a session)
                 if random.random() < 0.30:
@@ -139,10 +139,10 @@ for i in range(NUM_USERS):
                     transactions_list.append({
                         "transaction_id": str(uuid.uuid4()),
                         "user_id": user_id,
-                        "date": session_time + timedelta(seconds=random.randint(10, 120)),
+                        "transaction_time": session_time + timedelta(seconds=random.randint(10, 120)),
                         "amount": tx_amount,
                         "merchant": random.choice(merchants) if tx_type in ["Card payment", "Bill payment"] else "Self/Peer",
-                        "type": tx_type,
+                        "transaction_type": tx_type,
                         "status": tx_status,
                         "fee": fee
                     })
@@ -151,13 +151,13 @@ for i in range(NUM_USERS):
                     events_list.append({
                         "event_id": str(uuid.uuid4()), 
                         "user_id": user_id, 
-                        "timestamp": session_time, 
+                        "event_time": session_time, 
                         "event_name": f"{tx_type} Initiated"
                     })
                     events_list.append({
                         "event_id": str(uuid.uuid4()), 
                         "user_id": user_id, 
-                        "timestamp": session_time + timedelta(seconds=10), 
+                        "event_time": session_time + timedelta(seconds=10), 
                         "event_name": f"{tx_type} {tx_status}"
                     })
 
