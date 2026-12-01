@@ -8,6 +8,15 @@ import pandas as pd
 # 1. Set the seed for reproducibility
 random.seed(42)
 
+# IDs come from a separate seeded generator, so they are the same on every run
+# without changing the sequence of random numbers used for everything else
+id_rng = random.Random(42)
+
+
+def new_id():
+    return str(uuid.UUID(int=id_rng.getrandbits(128), version=4))
+
+
 # Configuration settings
 NUM_USERS = 5000  # Number of users to simulate
 START_DATE = datetime(2026, 1, 1)
@@ -34,7 +43,7 @@ transaction_types = ["Transfer", "Airtime", "Bill payment", "Card payment", "Sav
 
 # 2. Loop to simulate each user
 for i in range(NUM_USERS):
-    user_id = str(uuid.uuid4())
+    user_id = new_id()
     
     # Simulate signup date (randomly distributed between START_DATE and END_DATE)
     days_range = (END_DATE - START_DATE).days
@@ -60,9 +69,9 @@ for i in range(NUM_USERS):
     current_time = signup_date
     
     # Every user opens app and starts sign up
-    events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "event_time": current_time, "event_name": "App Opened"})
+    events_list.append({"event_id": new_id(), "user_id": user_id, "event_time": current_time, "event_name": "App Opened"})
     current_time += timedelta(minutes=random.randint(1, 3))
-    events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "event_time": current_time, "event_name": "Sign Up Started"})
+    events_list.append({"event_id": new_id(), "user_id": user_id, "event_time": current_time, "event_name": "Sign Up Started"})
     
     # Onboarding drop-off probabilities
     completed_email = random.random() < 0.90  # 90% verify email
@@ -72,25 +81,25 @@ for i in range(NUM_USERS):
     
     if completed_email:
         current_time += timedelta(minutes=random.randint(1, 5))
-        events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "event_time": current_time, "event_name": "Email Verified"})
+        events_list.append({"event_id": new_id(), "user_id": user_id, "event_time": current_time, "event_name": "Email Verified"})
         
     if completed_bvn:
         current_time += timedelta(minutes=random.randint(2, 10))
-        events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "event_time": current_time, "event_name": "BVN Submitted"})
+        events_list.append({"event_id": new_id(), "user_id": user_id, "event_time": current_time, "event_name": "BVN Submitted"})
         current_time += timedelta(seconds=random.randint(10, 60))
-        events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "event_time": current_time, "event_name": "BVN Verified"})
+        events_list.append({"event_id": new_id(), "user_id": user_id, "event_time": current_time, "event_name": "BVN Verified"})
         
     if completed_kyc:
         # KYC verification might take a few hours or days
         current_time += timedelta(hours=random.randint(1, 48))
-        events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "event_time": current_time, "event_name": "KYC Completed"})
+        events_list.append({"event_id": new_id(), "user_id": user_id, "event_time": current_time, "event_name": "KYC Completed"})
         
     if account_created:
         current_time += timedelta(minutes=random.randint(1, 15))
-        events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "event_time": current_time, "event_name": "Account Created"})
+        events_list.append({"event_id": new_id(), "user_id": user_id, "event_time": current_time, "event_name": "Account Created"})
         
         # Create an account record
-        account_id = str(uuid.uuid4())
+        account_id = new_id()
         kyc_level = random.choice(["Tier 1", "Tier 2", "Tier 3"])
         accounts_list.append({
             "account_id": account_id,
@@ -104,7 +113,7 @@ for i in range(NUM_USERS):
         # 4. Simulate Sessions and Transactions for activated users
         user_lifespan = (END_DATE - current_time).days
         if user_lifespan > 0:
-            # More active users log in more frequently
+            # 70% of users are regulars with 3-40 sessions; the rest log in 1-5 times
             num_sessions = random.randint(3, 40) if random.random() < 0.7 else random.randint(1, 5)
             session_time = current_time + timedelta(hours=random.randint(1, 24))
             
@@ -115,7 +124,7 @@ for i in range(NUM_USERS):
                 # Session
                 session_duration = random.randint(30, 900)  # 30 seconds to 15 minutes
                 sessions_list.append({
-                    "session_id": str(uuid.uuid4()),
+                    "session_id": new_id(),
                     "user_id": user_id,
                     "login_time": session_time,
                     "logout_time": session_time + timedelta(seconds=session_duration),
@@ -123,7 +132,7 @@ for i in range(NUM_USERS):
                 })
                 
                 # App Opened event during session
-                events_list.append({"event_id": str(uuid.uuid4()), "user_id": user_id, "event_time": session_time, "event_name": "App Opened"})
+                events_list.append({"event_id": new_id(), "user_id": user_id, "event_time": session_time, "event_name": "App Opened"})
                 
                 # Decides to do a transaction (30% probability during a session)
                 if random.random() < 0.30:
@@ -137,7 +146,7 @@ for i in range(NUM_USERS):
                     fee = round(tx_amount * 0.015, 2) if charges_fee else 0.00
                     
                     transactions_list.append({
-                        "transaction_id": str(uuid.uuid4()),
+                        "transaction_id": new_id(),
                         "user_id": user_id,
                         "transaction_time": session_time + timedelta(seconds=random.randint(10, 120)),
                         "amount": tx_amount,
@@ -149,13 +158,13 @@ for i in range(NUM_USERS):
                     
                     # Trigger corresponding transaction product events
                     events_list.append({
-                        "event_id": str(uuid.uuid4()), 
+                        "event_id": new_id(), 
                         "user_id": user_id, 
                         "event_time": session_time, 
                         "event_name": f"{tx_type} Initiated"
                     })
                     events_list.append({
-                        "event_id": str(uuid.uuid4()), 
+                        "event_id": new_id(), 
                         "user_id": user_id, 
                         "event_time": session_time + timedelta(seconds=10), 
                         "event_name": f"{tx_type} {tx_status}"
