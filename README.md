@@ -1,230 +1,167 @@
-# Digital Banking Product Analytics Case Study
+# Digital Banking Product Analytics
 
-### Goal
-This project analyzes user behavior on a digital banking application, tracking user activation through the onboarding funnel, user engagement metrics, transaction health, and cohort retention.
+Product analytics for a simulated Nigerian digital bank: how many sign-ups finish onboarding, how active users are, how transactions perform, and how well each monthly cohort is retained. Built with PostgreSQL, SQL and Python (pandas, seaborn).
 
-### Data Source
-*   **users.csv**: Contains user demographic and registration details (`user_id`, `signup_date`, `country`, `device_type`, `os`, `referral_source`).
-*   **accounts.csv**: Contains user account profiles (`account_id`, `user_id`, `account_type`, `account_created`, `kyc_level`, `status`).
-*   **transactions.csv**: Contains transaction ledger details (`transaction_id`, `user_id`, `date`, `amount`, `merchant`, `type`, `status`, `fee`).
-*   **events.csv**: Contains in-app activity and event tracking (`event_id`, `user_id`, `timestamp`, `event_name`).
-*   **sessions.csv**: Contains user login and session logs (`session_id`, `user_id`, `login_time`, `logout_time`, `device`).
+> **The data is synthetic.** [`scripts/generate_data.py`](scripts/generate_data.py) creates 5,000 users with their events, sessions and transactions using fixed probabilities (for example, 75% of users who verify their email go on to submit a BVN). Many results below therefore measure the generator's settings, not real behaviour. The point of the project is the data model, the SQL and the checks around them. Where a result simply reflects a setting, this README says so.
 
-### Questions to Answer
-1. What is the overall conversion rate from App Opened to Account Created?
-2. What are the drop-off rates at each stage of the onboarding funnel?
-3. What is the DAU, WAU, and MAU of the app?
-4. What is the App Stickiness Ratio?
-5. What is the average transaction size and transaction volume split by payment type?
-6. What is the transaction success rate and the total fee revenue collected by the platform?
-7. What is the monthly cohort retention rate?
+## Questions
 
----
+1. What share of sign-ups create an account, and where do the rest drop off?
+2. How many users are active each day, week and month?
+3. How do volume, success rate and fee revenue break down by transaction type?
+4. How well is each monthly cohort retained?
+5. Are there outlier transaction amounts, and is slow onboarding linked to lower activity later?
 
-### Solution
+## Data
 
-#### Question 1 & 2: Funnel & Activation
-The overall conversion rate across the 7 onboarding stages is **51.16%** (2,558 out of 5,000 users completed account creation).
+Five tables covering January to June 2026, loaded into PostgreSQL ([schema](sql/create_tables.sql)):
 
-**SQL Query (View source in [onboarding_funnel.sql](https://github.com/xcjohnmark/digital-banking-analytics/blob/main/sql/onboarding_funnel.sql#L9-L17)):**
+| Table | Rows | Contents |
+|---|---:|---|
+| `users` | 5,000 | sign-up date, country (all Nigeria, since onboarding uses BVN), device, OS, referral source |
+| `events` | 63,806 | onboarding steps, app opens, transaction events |
+| `accounts` | 2,532 | one per user who finished onboarding: account type, KYC tier, status |
+| `sessions` | 23,466 | login and logout times |
+| `transactions` | 7,017 | type, amount, status, fee |
+
+## Results
+
+### 1. Onboarding funnel
+
+[`sql/onboarding_funnel.sql`](sql/onboarding_funnel.sql)
+
+2,532 of 5,000 sign-ups (50.64%) created an account.
+
+| Stage | Users | Drop-off from previous stage | Share of first stage |
+|---|---:|---:|---:|
+| App Opened | 5,000 | | 100.00% |
+| Sign Up Started | 5,000 | 0.00% | 100.00% |
+| Email Verified | 4,461 | 10.78% | 89.22% |
+| BVN Submitted | 3,321 | 25.55% | 66.42% |
+| BVN Verified | 3,321 | 0.00% | 66.42% |
+| KYC Completed | 2,671 | 19.57% | 53.42% |
+| Account Created | 2,532 | 5.20% | 50.64% |
+
+The drop-off and share columns come from window functions over the stage counts:
+
 ```sql
 SELECT
-	COUNT(DISTINCT CASE WHEN event_name = 'App Opened' THEN user_id END) AS open_stage,
-	COUNT(DISTINCT CASE WHEN event_name = 'Sign Up Started' THEN user_id END) AS signup_stage,
-	COUNT(DISTINCT CASE WHEN event_name = 'Email Verified' THEN user_id END) AS email_verified_stage,
-	COUNT(DISTINCT CASE WHEN event_name = 'BVN Submitted' THEN user_id END) AS bvn_submitted_stage,
-	COUNT(DISTINCT CASE WHEN event_name = 'BVN Verified' THEN user_id END) AS bvn_verified_stage,
-	COUNT(DISTINCT CASE WHEN event_name = 'KYC Completed' THEN user_id END) AS kyc_complete_stage,
-	COUNT(DISTINCT CASE WHEN event_name = 'Account Created' THEN user_id END) AS account_created_stage
-FROM events;
+	event_name AS stage,
+	users,
+	ROUND((1 - users::NUMERIC / LAG(users) OVER (ORDER BY stage_order)) * 100, 2) AS dropoff_pct,
+	ROUND(users::NUMERIC / FIRST_VALUE(users) OVER (ORDER BY stage_order) * 100, 2) AS pct_of_first_stage
+FROM stage_counts
+ORDER BY stage_order;
 ```
 
-**Drop-off Percentages:**
-| Stage | Drop-off Rate |
-| :--- | :---: |
-| Email Verified | 10.08% |
-| BVN Submitted | 25.38% |
-| KYC Completed | 20.27% |
+- The largest losses are at BVN submission (25.55%) and KYC (19.57%). The generator lets 75% and 80% of users through these steps, so the query recovers those settings within random variation. The same holds for email verification (90%) and account creation (95%).
+- Two stages never lose anyone, because the generator always records them together: everyone who opens the app starts sign-up, and every submitted BVN is verified. In real data these would be separate drop-off points.
 
-**Insights:**
-We observed significant user drop-off at two critical friction points in the onboarding funnel:
-*   **BVN Submission (25.38%):** A quarter of the users who verified their email dropped off at this stage. This suggests high user skepticism and security concerns about sharing sensitive government identification numbers (like the BVN) on a new, untrusted application.
-*   **KYC Completion (20.27%):** One in five users dropped off during identity verification. This points to high operational friction—such as document upload failures, camera formatting issues, or poor lighting conditions during selfie capture.
+### 2. Engagement
 
----
+[`sql/user_engagement.sql`](sql/user_engagement.sql)
 
-#### Question 3 & 4: User Engagement & Stickiness
-The app's active user metrics indicate an average of **128.9 Daily Active Users (DAU)**, **656.4 Weekly Active Users (WAU)**, and **1,023.8 Monthly Active Users (MAU)**. The overall **App Stickiness Ratio (DAU / MAU) is 12.59%**.
+Averaged over the six months there are 130.4 daily, 664.3 weekly and 1,030.2 monthly active users, so average DAU is 12.65% of average MAU.
 
-**SQL Query (View WAU calculation in [user_engagement.sql](https://github.com/xcjohnmark/digital-banking-analytics/blob/main/sql/user_engagement.sql#L11-L20)):**
-```sql
-WITH weekly_active AS (
-	SELECT
-		DATE_TRUNC('week', login_time) AS active_week,
-		COUNT(DISTINCT user_id) AS weekly_users
-	FROM sessions
-	GROUP BY active_week
-)
-SELECT
-	ROUND(AVG(weekly_users), 1) AS avg_weekly_users
-FROM weekly_active;
+- Monthly active users rise from 415 in January to 1,479 in June. This is not acquisition growth: sign-ups are steady at 745 to 877 a month. The simulation starts on 1 January with no existing users, so the active base builds up as each month's sign-ups are added.
+- Because the user base more than triples over the period, a six-month average mixes very different months. The 12.65% is a rough figure; DAU/MAU per month would be more useful.
+
+### 3. Transactions
+
+[`sql/transactions_analysis.sql`](sql/transactions_analysis.sql)
+
+Volume, average size and fees count successful transactions only. Success rate counts every attempt.
+
+| Type | Attempts | Success rate | Successful volume (₦) | Average (₦) | Fee revenue (₦) | Share of fees |
+|---|---:|---:|---:|---:|---:|---:|
+| Transfer | 1,228 | 94.54% | 29,754,107.15 | 25,628.00 | 446,311.58 | 90.76% |
+| Deposit | 1,230 | 100.00% | 3,151,888.33 | 2,562.51 | 0.00 | 0.00% |
+| Bill payment | 1,173 | 100.00% | 3,027,646.30 | 2,581.11 | 45,414.74 | 9.24% |
+| Savings | 1,126 | 100.00% | 2,915,400.22 | 2,589.17 | 0.00 | 0.00% |
+| Airtime | 1,104 | 100.00% | 2,839,417.90 | 2,571.94 | 0.00 | 0.00% |
+| Card payment | 1,156 | 95.07% | 2,752,327.21 | 2,504.39 | 0.00 | 0.00% |
+
+Total fee revenue is ₦491,726.32.
+
+- Transfers are 17% of successful transactions but 67% of successful volume and 90.76% of fee revenue. In the generator, transfer amounts range from ₦500 to ₦50,000 while other types range from ₦100 to ₦5,000, and only transfers and bill payments carry a fee (1.5%).
+- Only transfers and card payments can fail, each with a 5% chance in the generator. The measured 5.46% and 4.93% differ only by random variation.
+
+### 4. Cohort retention
+
+[`sql/cohort_retention.sql`](sql/cohort_retention.sql)
+
+A user's cohort is the month of their first session. Retention for month N is the share of the cohort with at least one session N months later. Cohort sizes are 415, 377, 433, 428, 434 and 409 users from January to June.
+
+![Monthly cohort retention heatmap](images/cohort_heatmap.png)
+
+- 79% to 82% of each cohort is active in the month after their first session, and about half are still active in month 3.
+- The cohorts behave almost identically. That is expected: every user is generated the same way whatever month they join, so differences of a few points are random variation.
+- Retention falls each month because the generator gives each user a set number of sessions (1 to 40) spaced 1 to 10 days apart, after which they stop logging in.
+
+### 5. Outliers and onboarding time
+
+[`notebooks/product_analytics.ipynb`](notebooks/product_analytics.ipynb)
+
+- The IQR rule (amounts above Q3 + 1.5 × IQR) flags 1,030 of 7,017 transactions (14.68%), all of them transfers. Applied within each type, it flags none. Transfers just come from a higher range, and each type's amounts are uniform, so there are no unusual values.
+- The correlation between onboarding time (Sign Up Started to Account Created) and later transaction count is r = −0.017 across 2,532 users: no relationship. The generator does not link the two.
+
+## With real data
+
+The same queries would answer real questions. These are the first things worth checking:
+
+- **BVN step:** is the drop-off caused by users not trusting a new app with their BVN, or by verification failures? Compare drop-off by referral source and device, and time spent on the BVN screen.
+- **KYC:** does completion differ by device? Low-end Android cameras could make selfie and document capture fail more often.
+- **Failed transfers:** do users whose early transfers fail become inactive sooner? This needs failures joined to the cohort query.
+- **Revenue concentration:** with about 91% of fees coming from transfers, revenue depends heavily on transfer pricing.
+
+## How to run
+
+Needs Python 3 and PostgreSQL (tested with Python 3.14 and PostgreSQL 18).
+
+1. Create an empty database called `digital_banking_analytics`, in pgAdmin or with `createdb digital_banking_analytics`.
+2. Install the Python packages:
+
+   ```bash
+   python -m venv venv
+   venv\Scripts\Activate.ps1      # Windows PowerShell
+   source venv/bin/activate       # macOS / Linux
+   pip install -r requirements.txt
+   ```
+
+3. Copy `.env.example` to `.env` and fill in your database details.
+4. From the project folder, generate the data and load it:
+
+   ```bash
+   python scripts/generate_data.py
+   python scripts/db_setup.py
+   ```
+
+   `db_setup.py` drops and recreates the five tables each run, so it can be rerun after regenerating the data. The generator uses fixed seeds, so it reproduces the numbers above.
+5. Run the queries in `sql/` with pgAdmin or `psql`, and open the notebook in Jupyter.
+
+## Project structure
+
+```
+├── data/                       CSVs written by generate_data.py (not committed)
+├── images/                     cohort heatmap saved by the notebook
+├── notebooks/
+│   └── product_analytics.ipynb
+├── scripts/
+│   ├── generate_data.py        creates the synthetic CSVs
+│   └── db_setup.py             creates the tables and loads the CSVs
+├── sql/
+│   ├── create_tables.sql
+│   ├── onboarding_funnel.sql
+│   ├── user_engagement.sql
+│   ├── transactions_analysis.sql
+│   └── cohort_retention.sql
+├── .env.example
+└── requirements.txt
 ```
 
-**SQL Query (View DAU, MAU, and Stickiness calculations in [user_engagement.sql](https://github.com/xcjohnmark/digital-banking-analytics/blob/main/sql/user_engagement.sql#L37-L57)):**
-```sql
-WITH
-    daily_active AS (
-        SELECT login_time::DATE as active_day,
-            COUNT(DISTINCT user_id) AS daily_users
-        FROM sessions
-        GROUP BY active_day
-    ),
-    monthly_active AS (
-        SELECT DATE_TRUNC('month', login_time) AS active_month,
-            COUNT(DISTINCT user_id) AS monthly_users
-        FROM sessions
-        GROUP BY active_month
-    )
-SELECT
-    (SELECT ROUND(AVG(daily_users), 1) FROM daily_active) AS avg_dau,   
-    (SELECT ROUND(AVG(monthly_users), 1) FROM monthly_active) AS avg_mau,
-    ROUND(
-        (SELECT AVG(daily_users) FROM daily_active)::NUMERIC /
-        (SELECT AVG(monthly_users) FROM monthly_active) * 100, 
-        2
-    ) AS stickiness_percentage;
-```
+## Limitations
 
-**Insights:**
-*   **App Stickiness Evaluation (12.59%):** Having a stickiness ratio of 12.59% is below the healthy industry standard of 20%+. A primary hypothesis is that users find alternative digital banking apps more convenient for daily transactions and treat our app as a secondary account. To counter this, we should study competitors and introduce habit-forming features (like savings goals or card promotions).
-*   **Growth vs. Habit Formation:** While the user base grew from 395 to 1,494 active users (a rapid 278% growth rate over 5 months), this acquisition spikes the monthly user count (MAU) but does not immediately reflect in daily active habits (DAU). This temporarily dilutes the stickiness ratio. We need to monitor how retention matures as onboarding growth stabilizes.
-
----
-
-#### Question 5 & 6: Transaction Performance & Revenue
-Our financial metrics show a total fee revenue of **485,254.26**, with **over 91%** of it coming from transfers. `Transfer` transactions have a significantly higher ticket size (average **25,104.22**) compared to other channels (averaging around **2,500**).
-
-**SQL Query (View volume & average size in [transactions_analysis.sql](https://github.com/xcjohnmark/digital-banking-analytics/blob/main/sql/transactions_analysis.sql#L1-L8)):**
-```sql
-SELECT
-	type,
-	COUNT(*) AS total_transaction,
-	SUM(amount) AS total_volume,
-	ROUND(AVG(amount), 2) AS avg_transaction_amount
-FROM transactions
-GROUP BY type
-ORDER BY total_volume DESC;
-```
-
-**SQL Query (View success rates in [transactions_analysis.sql](https://github.com/xcjohnmark/digital-banking-analytics/blob/main/sql/transactions_analysis.sql#L11-L17)):**
-```sql
-SELECT 
-	type, COUNT(*) AS total_transactions,
-	ROUND(SUM(CASE WHEN status = 'Successful' THEN 1 ELSE 0 END)::NUMERIC /
-	COUNT(*) * 100, 2) AS success_rate
-FROM transactions
-GROUP BY type
-ORDER BY success_rate ASC;
-```
-
-**SQL Query (View fee & grand total calculations in [transactions_analysis.sql](https://github.com/xcjohnmark/digital-banking-analytics/blob/main/sql/transactions_analysis.sql#L20-L27)):**
-```sql
--- Fee revenue by category
-SELECT type, SUM(fee) AS total_revenue
-FROM transactions
-GROUP BY type
-ORDER BY total_revenue DESC;
-
--- Grand total fee revenue
-SELECT SUM(fee) AS total_revenue
-FROM transactions;
-```
-
-**Insights:**
-*   **The Cost of Transaction Failures:** Deposits, Airtime, Savings, and Bill payments have a perfect 100% success rate because they are handled within our internal ledgers. However, `Transfer` (93.69% success) and `Card payment` (95.36% success) have noticeable failure rates. Because these rely on external banking switches and APIs, they fail when external systems time out. A ~6% transfer failure rate is highly problematic—users who experience failed transfers, especially in public/merchant settings, quickly lose trust and churn.
-*   **Revenue Model Risk:** Transfers account for **441,708.85** (91%) of our total fee revenue, while card payments, deposits, airtime, and savings generate **0.00** in fees. This makes our business model highly vulnerable. If a competitor introduces free transfers, our primary revenue engine collapses. We must diversify our streams by looking at value-added options, like card maintenance charges, merchant APIs, or lending options.
-
----
-
-#### Question 7: Cohort Retention Analysis
-We tracked returning active users over a 6-month period to analyze user retention decay.
-
-**SQL Query (View source in [cohort_retention.sql](https://github.com/xcjohnmark/digital-banking-analytics/blob/main/sql/cohort_retention.sql#L1-L39)):**
-```sql
-WITH user_activity AS (
-	SELECT
-		users.user_id,
-		DATE_TRUNC('month', users.signup_date) AS cohort_month,
-		DATE_TRUNC('month', sessions.login_time) AS active_month,
-		(EXTRACT(YEAR FROM sessions.login_time) - EXTRACT(YEAR FROM users.signup_date))
-		* 12 + 
-		(EXTRACT(MONTH FROM sessions.login_time) - EXTRACT(MONTH FROM users.signup_date)) AS month_number
-	FROM users
-	JOIN sessions
-	ON users.user_id = sessions.user_id
-),
-cohort_sizes AS (
-	SELECT
-		cohort_month,
-		COUNT(DISTINCT user_id) AS total_cohort_size
-	FROM user_activity
-	WHERE month_number = 0
-	GROUP BY cohort_month
-),
-active_users_by_period AS (
-	SELECT
-		cohort_month,
-		month_number,
-		COUNT(DISTINCT user_id) AS active_users
-	FROM user_activity
-	GROUP BY cohort_month, month_number
-)
-
-SELECT
-	a.cohort_month,
-	c.total_cohort_size,
-	a.month_number,
-	active_users,
-	ROUND(a.active_users::NUMERIC / c.total_cohort_size * 100, 2) AS retention_rate
-FROM active_users_by_period AS a
-JOIN cohort_sizes AS c
-ON a.cohort_month = c.cohort_month
-ORDER BY a.cohort_month, a.month_number;
-```
-
-**Retention Rates by Cohort:**
-*   **January Cohort (395 users):** Month 0: 100.0% | Month 1: 84.05% | Month 2: 60.00% | Month 3: 49.11% | Month 4: 40.25% | Month 5: 29.62%
-*   **February Cohort (389 users):** Month 0: 100.0% | Month 1: 87.92% | Month 2: 65.04% | Month 3: 55.53% | Month 4: 43.70%
-*   **March Cohort (405 users):** Month 0: 100.0% | Month 1: 81.48% | Month 2: 58.77% | Month 3: 50.62%
-
-**Insights:**
-*   **Cohort Comparison:** Comparing cohorts at the same lifespan stages (Month 1, Month 2, and Month 3) shows that the **February Cohort** had the highest user retention (e.g. 87.92% in Month 1 vs January's 84.05%). The **March Cohort** was the worst-performing cohort (retaining only 81.48% in Month 1).
-*   **Connecting Failures to Retention:** The steep drop in March retention suggests a systemic issue during that month. Since we found that transfers fail at a high rate (6.31%), a server or gateway issue in March likely led to failed transactions for new signups. Users who experience transaction failures during their first week have a poor user experience, leading to immediate churn.
-
----
-
-### Outlier & Behavioral Deep Dive (Python Jupyter Notebook)
-
-We used Python (Pandas) inside our [Jupyter Notebook](https://github.com/xcjohnmark/digital-banking-analytics/blob/main/notebooks/product_analytics.ipynb) to run advanced statistical reviews on transaction amounts and calculate behavioral correlations.
-
-#### 1. Transaction Outliers (IQR Method)
-Using the Interquartile Range (IQR) method on the global dataset, any transaction above **8,785.88** was flagged as an outlier, resulting in **14.14%** of the database being labeled as "anomalies." 
-
-However, segmenting the analysis by transaction type revealed **zero outliers** in each group:
-*   **The Finding:** The global outliers were a statistical illusion. Because transfers naturally have much higher ticket sizes (up to 50k NGN) than daily utility payments (up to 5k NGN), analyzing them together globally just flagged standard transfers. Segmented analysis proved that each transaction type follows a clean, uniform distribution.
-
-#### 2. Onboarding Friction vs. Usage Correlation
-We calculated the Pearson correlation coefficient ($r$) between the time it took a user to complete onboarding (onboarding duration) and their subsequent transaction count:
-*   **Result:** $r = -0.0237$
-*   **The Finding:** A correlation coefficient of -0.0237 represents **zero correlation**. While onboarding friction (BVN/KYC delays) causes users to drop off *during* setup, it has no impact on their transaction habits *once they successfully activate*. Product managers should focus onboarding optimization purely on funnel completion (getting users set up), knowing that historical signup delays will not suppress active transaction habits.
-
----
-
-### Conclusion & Key Competencies Demonstrated
-
-This case study successfully simulates the workflow of a Product Data Analyst in a modern digital banking environment. By analyzing onboarding, engagement, transaction health, and cohort retention, the project demonstrates how technical data processes directly drive strategic product decisions.
-
-#### Key Competencies Demonstrated:
-*   **Database Engineering & SQL:** Schema creation (DDL), referential integrity constraints, conditional aggregations, window functions, and complex CTEs for funnel and cohort tracking.
-*   **Statistical Analysis & Python:** Exploratory data analysis (EDA), data cleaning, statistical anomaly detection using the Interquartile Range (IQR) method, and correlation analysis (Pearson's r) to test product behavior hypotheses.
-*   **Analytics Translation:** Connecting cold, technical query results to actionable product insights, highlighting revenue vulnerabilities (over-dependency on transfer fees), and onboarding optimization areas.
+- The data is synthetic, so the results show that the SQL measures the generator's settings correctly, not how real users behave.
+- Two funnel stages always show 0% drop-off (see the funnel section).
+- Engagement figures are six-month averages over a user base that is still building up.
+- Timestamps are stored with a time zone and read in the database's time zone (Africa/Lagos here), so month boundaries depend on that setting.
